@@ -6,6 +6,7 @@ Handles: hermes gateway [run|start|stop|restart|status|install|uninstall|setup]
 
 import asyncio
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -98,6 +99,17 @@ def _get_service_pids() -> set:
                                 pids.add(pid)
                         except ValueError:
                             pass
+                    # Newer launchctl output on macOS returns a plist-like dict:
+                    #   "PID" = 12345;
+                    elif '"PID"' in line:
+                        match = re.search(r'"PID"\s*=\s*(\d+);', line)
+                        if match:
+                            try:
+                                pid = int(match.group(1))
+                                if pid > 0:
+                                    pids.add(pid)
+                            except ValueError:
+                                pass
         except (FileNotFoundError, subprocess.TimeoutExpired):
             pass
 
@@ -221,13 +233,33 @@ def find_gateway_pids(exclude_pids: set | None = None, all_profiles: bool = Fals
                             pass
                     current_cmd = ""
         else:
-            result = subprocess.run(
-                ["ps", "-A", "eww", "-o", "pid=,command="],
-                capture_output=True,
-                text=True,
-                timeout=10,
+            ps_candidates = (
+                [
+                    ["ps", "-Aww", "-o", "pid=,command="],
+                    ["ps", "-axww", "-o", "pid=,command="],
+                    ["ps", "-A", "-o", "pid=,command="],
+                ]
+                if is_macos()
+                else [
+                    ["ps", "-A", "eww", "-o", "pid=,command="],
+                    ["ps", "-A", "-o", "pid=,command="],
+                ]
             )
-            for line in result.stdout.split('\n'):
+            ps_output = ""
+            for ps_cmd in ps_candidates:
+                try:
+                    result = subprocess.run(
+                        ps_cmd,
+                        capture_output=True,
+                        text=True,
+                        timeout=10,
+                    )
+                except (FileNotFoundError, subprocess.TimeoutExpired):
+                    continue
+                if result.returncode == 0 and result.stdout.strip():
+                    ps_output = result.stdout
+                    break
+            for line in ps_output.split('\n'):
                 stripped = line.strip()
                 if not stripped or 'grep' in stripped:
                     continue

@@ -94,6 +94,18 @@ def _normalize_aux_provider(provider: Optional[str]) -> str:
         return "custom"
     return _PROVIDER_ALIASES.get(normalized, normalized)
 
+
+def _is_local_base_url(base_url: Optional[str]) -> bool:
+    normalized = (base_url or "").strip().lower()
+    return any(host in normalized for host in ("localhost", "127.0.0.1", "[::1]"))
+
+
+def _lmstudio_reasoning_setting(model: Optional[str], base_url: Optional[str]) -> str | None:
+    normalized_model = (model or "").strip().lower()
+    if _is_local_base_url(base_url) and "qwen" in normalized_model and "qwen3" in normalized_model:
+        return "off"
+    return None
+
 # Default auxiliary models for direct API-key providers (cheap/fast for side tasks)
 _API_KEY_PROVIDER_AUX_MODELS: Dict[str, str] = {
     "gemini": "gemini-3-flash-preview",
@@ -2319,6 +2331,10 @@ def _build_call_kwargs(
 
     if tools:
         kwargs["tools"] = tools
+
+    reasoning_setting = _lmstudio_reasoning_setting(model, base_url)
+    if reasoning_setting is not None:
+        kwargs["reasoning"] = reasoning_setting
 
     # Provider-specific extra_body
     merged_extra = dict(extra_body or {})

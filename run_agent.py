@@ -1496,7 +1496,7 @@ class AIAgent:
         self.compression_enabled = compression_enabled
 
         # Reject models whose context window is below the minimum required
-        # for reliable tool-calling workflows (64K tokens).
+        # for reliable tool-calling workflows.
         from agent.model_metadata import MINIMUM_CONTEXT_LENGTH
         _ctx = getattr(self.context_compressor, "context_length", 0)
         if _ctx and _ctx < MINIMUM_CONTEXT_LENGTH:
@@ -2016,6 +2016,15 @@ class AIAgent:
     def _is_openrouter_url(self) -> bool:
         """Return True when the base URL targets OpenRouter."""
         return "openrouter" in self._base_url_lower
+
+    def _lmstudio_reasoning_setting(self) -> str | None:
+        """Return LM Studio's reasoning toggle for local models that use it."""
+        model = (self.model or "").strip().lower()
+        if not (self.base_url and is_local_endpoint(self.base_url)):
+            return None
+        if "qwen" in model and "qwen3" in model:
+            return "off"
+        return None
 
     @staticmethod
     def _model_requires_responses_api(model: str) -> bool:
@@ -6653,6 +6662,9 @@ class AIAgent:
                 "sessionId": self.session_id or "hermes",
                 "promptId": str(uuid.uuid4()),
             }
+        lmstudio_reasoning = self._lmstudio_reasoning_setting()
+        if lmstudio_reasoning is not None:
+            api_kwargs["reasoning"] = lmstudio_reasoning
         if self.tools:
             api_kwargs["tools"] = self.tools
 

@@ -893,6 +893,16 @@ class TestBuildApiKwargs:
         kwargs = agent._build_api_kwargs(messages)
         assert kwargs["extra_body"]["reasoning"]["effort"] == "medium"
 
+    def test_lmstudio_qwen3_uses_native_reasoning_off(self, agent):
+        agent.provider = "custom"
+        agent.base_url = "http://127.0.0.1:1234/v1"
+        agent.model = "qwen/qwen3.6-35b-a3b"
+        agent.reasoning_config = {"enabled": True, "effort": "low"}
+        messages = [{"role": "user", "content": "hi"}]
+        kwargs = agent._build_api_kwargs(messages)
+        assert kwargs["reasoning"] == "off"
+        assert "reasoning" not in kwargs.get("extra_body", {})
+
     def test_reasoning_sent_for_nous_route(self, agent):
         agent.base_url = "https://inference-api.nousresearch.com/v1"
         agent.model = "minimax/minimax-m2.5"

@@ -45,6 +45,89 @@ _COMPLEX_KEYWORDS = {
     "kubernetes",
 }
 
+_CODING_ACTION_KEYWORDS = {
+    "fix",
+    "implement",
+    "repair",
+    "debug",
+    "refactor",
+    "patch",
+    "generate patch",
+    "create patch",
+    "write test",
+    "add test",
+    "run test",
+    "update",
+    "change",
+    "modify",
+    "edit",
+    "rewrite",
+    "补一个测试",
+    "补测试",
+    "修",
+    "改",
+    "重构",
+    "实现",
+    "修改",
+    "添加测试",
+    "加测试",
+}
+
+_CODING_OBJECT_KEYWORDS = {
+    "bug",
+    "repo",
+    "repository",
+    "codebase",
+    "code",
+    "coding",
+    "diff",
+    "commit",
+    "pytest",
+    "test",
+    "tests",
+    "frontend",
+    "backend",
+    "dashboard",
+    "terminal",
+    "shell",
+    "traceback",
+    "stacktrace",
+    "exception",
+    "function",
+    "module",
+    "file",
+    "files",
+    "代码",
+    "仓库",
+    "函数",
+    "模块",
+    "文件",
+    "测试",
+}
+
+_CODING_EXPLANATION_KEYWORDS = {
+    "explain",
+    "what does",
+    "what is",
+    "how does",
+    "can you see",
+    "do you see",
+    "can you access",
+    "can you read",
+    "meaning",
+    "explanation",
+    "walk me through",
+    "解释",
+    "什么意思",
+    "是什么",
+    "怎么看",
+    "能看到",
+    "能访问",
+    "能读取",
+    "看得到",
+    "读得到",
+}
+
 _URL_RE = re.compile(r"https?://|www\.", re.IGNORECASE)
 
 
@@ -107,12 +190,55 @@ def choose_cheap_model_route(user_message: str, routing_config: Optional[Dict[st
     return route
 
 
+def choose_coding_model_route(user_message: str, routing_config: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Return the configured coding route when a message looks like coding work."""
+    cfg = routing_config or {}
+    if not _coerce_bool(cfg.get("enabled"), False):
+        return None
+
+    coding_model = cfg.get("coding_model") or {}
+    if not isinstance(coding_model, dict):
+        return None
+    provider = str(coding_model.get("provider") or "").strip().lower()
+    model = str(coding_model.get("model") or "").strip()
+    if not provider or not model:
+        return None
+
+    text = (user_message or "").strip()
+    if not text:
+        return None
+
+    lowered = text.lower()
+    if lowered.startswith("coding:") or lowered.startswith("codex:"):
+        route = dict(coding_model)
+        route["provider"] = provider
+        route["model"] = model
+        route["routing_reason"] = "coding_turn"
+        return route
+
+    if any(keyword in lowered for keyword in _CODING_EXPLANATION_KEYWORDS):
+        return None
+
+    has_action = any(keyword in lowered for keyword in _CODING_ACTION_KEYWORDS)
+    has_object = any(keyword in lowered for keyword in _CODING_OBJECT_KEYWORDS)
+    if has_action and has_object:
+        route = dict(coding_model)
+        route["provider"] = provider
+        route["model"] = model
+        route["routing_reason"] = "coding_turn"
+        return route
+
+    return None
+
+
 def resolve_turn_route(user_message: str, routing_config: Optional[Dict[str, Any]], primary: Dict[str, Any]) -> Dict[str, Any]:
     """Resolve the effective model/runtime for one turn.
 
     Returns a dict with model/runtime/signature/label fields.
     """
-    route = choose_cheap_model_route(user_message, routing_config)
+    route = choose_coding_model_route(user_message, routing_config)
+    if not route:
+        route = choose_cheap_model_route(user_message, routing_config)
     if not route:
         return {
             "model": primary.get("model"),
@@ -183,7 +309,7 @@ def resolve_turn_route(user_message: str, routing_config: Optional[Dict[str, Any
             "args": list(runtime.get("args") or []),
             "credential_pool": runtime.get("credential_pool"),
         },
-        "label": f"smart route → {route.get('model')} ({runtime.get('provider')})",
+        "label": f"smart route ({route.get('routing_reason')}) → {route.get('model')} ({runtime.get('provider')})",
         "signature": (
             route.get("model"),
             runtime.get("provider"),

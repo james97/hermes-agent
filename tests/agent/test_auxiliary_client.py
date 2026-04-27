@@ -21,6 +21,7 @@ from agent.auxiliary_client import (
     _is_payment_error,
     _try_payment_fallback,
     _resolve_auto,
+    _build_call_kwargs,
 )
 
 
@@ -52,6 +53,20 @@ def codex_auth_dir(tmp_path, monkeypatch):
         lambda: "codex-test-token-abc123",
     )
     return codex_dir
+
+
+def test_build_call_kwargs_lmstudio_qwen3_uses_native_reasoning_off():
+    kwargs = _build_call_kwargs(
+        "custom",
+        "qwen/qwen3.6-35b-a3b",
+        [{"role": "user", "content": "hi"}],
+        temperature=0.2,
+        max_tokens=128,
+        base_url="http://127.0.0.1:1234/v1",
+    )
+
+    assert kwargs["reasoning"] == "off"
+    assert "reasoning" not in kwargs.get("extra_body", {})
 
 
 class TestReadCodexAccessToken:
